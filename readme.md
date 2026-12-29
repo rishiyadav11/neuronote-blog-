@@ -1,73 +1,57 @@
-# 🧠 neuronotes
+# neuronotes
 
-neuronotes is a fullstack note-taking application built with **Hono.js** on the backend and **React** on the frontend. It's designed for simplicity, speed, and cloud-friendly deployment.
+A small publishing app. Anyone can read, and signed-in writers can publish, edit and delete their own posts.
 
-## 📦 Tech Stack
+The API is Hono on Cloudflare Workers with Prisma and Postgres. The front end is React and Tailwind.
 
-### Backend (Hono.js)
+![neuronotes](docs/screenshot.png)
 
-- ⚡️ [Hono.js](https://hono.dev/) – ultra-fast web framework for Cloudflare Workers and other edge runtimes.
-- 🧬 [Prisma + Accelerate](https://www.prisma.io/accelerate) – type-safe database access with Accelerate for edge optimization.
-- 🌐 Cloudflare Workers (or Node.js-compatible edge runtime)
-- 🗄️ PostgreSQL
+## Run it
 
-### Frontend (React)
-
-- ⚛️ [React](https://reactjs.org/)
-- 🎨 Tailwind CSS (for UI)
-- 📦 Vite (for fast development build)
-
-## 🚀 Features
-
-- 🔐 Auth system (signup / signin)
-- 📝 Create, read, update, delete notes
-- 🔍 View individual notes
-- 📁 Organized by tags (coming soon)
-- 🌙 Dark mode toggle (coming soon)
-
-## 🛠️ Installation
-
-### 1. Clone the repository
+You need Node 22, a Postgres database and a [Prisma Accelerate](https://www.prisma.io/accelerate) key. Workers can't open pooled database connections themselves, so Accelerate does it for them.
 
 ```bash
-git clone https://github.com/yourusername/neuronotes.git
-cd neuronotes
-2. Setup Backend
-bash
-Copy
-Edit
 cd backend
-pnpm install
-Setup .env:
+cp .dev.vars.example .dev.vars    # add DATABASE_URL and JWT_SECRET
+npm install
+DATABASE_URL="postgresql://..." npx prisma migrate deploy
+npm run dev                       # http://localhost:8787
 
-env
-Copy
-Edit
-DATABASE_URL=your_postgres_url
-Deploy Prisma schema:
-
-bash
-Copy
-Edit
-pnpm prisma migrate dev
-Run the dev server:
-
-bash
-Copy
-Edit
-pnpm dev
-3. Setup Frontend
-bash
-Copy
-Edit
+# in a second terminal
 cd frontend
-pnpm install
-pnpm dev
-🌍 Deployment
-Backend can be deployed to Cloudflare Workers, Vercel Edge Functions, or Deno Deploy.
-
-Frontend can be deployed to Vercel, Netlify, or Cloudflare Pages.
-
-🤝 Contributing
-Contributions are welcome! Fork the repo, create a feature branch, and open a PR 🚀
+npm install
+npm run dev
 ```
+
+## Deploy
+
+```bash
+cd backend
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put JWT_SECRET
+npm run deploy
+```
+
+The front end is a static Vite build. Set `VITE_BASE_URL` to the API's address.
+
+## API
+
+Everything is under `/api/v1`.
+
+| Request | Needs sign-in | |
+|---|---|---|
+| `POST /user/signup`, `POST /user/signin` | no | returns a token that lasts 7 days |
+| `GET /book/bulk` | no | the latest 50 published posts |
+| `GET /book/:id` | no | one post |
+| `POST /book/add` | yes | publish |
+| `PUT /book/:id`, `DELETE /book/:id` | yes, as the author | edit or delete |
+
+Edits and deletes put the author in the query's filter. Ownership is checked by the same statement that makes the change, and someone else's post returns the same 404 as one that doesn't exist.
+
+## Tests
+
+```bash
+cd backend && npm test
+```
+
+They run the real routes against an in-memory store, covering forged and expired tokens, ownership, duplicate accounts and draft privacy.

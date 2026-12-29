@@ -1,0 +1,2 @@
+DATABASE_URL=prisma://accelerate.prisma-data.net/?api_key=your-key
+JWT_SECRET=change-me

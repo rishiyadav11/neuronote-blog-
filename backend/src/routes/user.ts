@@ -1,93 +1,43 @@
-  import { PrismaClient } from "@prisma/client/edge";
-  import { withAccelerate } from "@prisma/extension-accelerate";
-  import { Hono } from "hono";
-  import { sign } from "hono/jwt";
-  import bcrypt from "bcryptjs";
-  import { signupSchema, signinSchema } from "nauronotescommon";
+import bcrypt from 'bcryptjs'
+import { Hono } from 'hono'
+import { signinSchema, signupSchema } from 'nauronotescommon'
+import { createToken } from '../auth'
+import type { AppEnv } from '../types'
 
-  export const userRouter = new Hono<{
-    Bindings: {
-      DATABASE_URL: string;
-      JWT_SECRET: string;
-    };
-  }>();
+const UNIQUE_VIOLATION = 'P2002'
 
+export const userRouter = new Hono<AppEnv>()
 
+userRouter.post('/signup', async (c) => {
+  const parsed = signupSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) {
+    return c.json({ error: 'Enter a name, a valid email and a password of 6 or more characters' }, 400)
+  }
 
-  // Signup route with Zod validation
-  userRouter.post("/signup", async (c) => {
-    const prisma = new PrismaClient({
-      datasourceUrl: c.env.DATABASE_URL,
-    }).$extends(withAccelerate());
-
-    const body = await c.req.json();
-
-    // Validate the request body using Zod
-    const parsed = signupSchema.safeParse(body);
-    if (!parsed.success) {
-      c.status(400);
-      return c.json({ error: "Invalid input", details: parsed.error.errors });
+  const { email, name, password } = parsed.data
+  try {
+    const user = await c.var.db.user.create({
+      data: { email, name, password: await bcrypt.hash(password, 10) },
+    })
+    return c.json({ jwt: await createToken(user.id, c.env.JWT_SECRET) }, 201)
+  } catch (error) {
+    if ((error as { code?: string }).code === UNIQUE_VIOLATION) {
+      return c.json({ error: 'That email already has an account' }, 409)
     }
+    throw error
+  }
+})
 
-    const { email, name, password } = parsed.data;  // Include 'name' here
+userRouter.post('/signin', async (c) => {
+  const parsed = signinSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json({ error: 'Enter your email and password' }, 400)
 
-    // Hash the password using bcrypt
-    const hashedPassword = await bcrypt.hash(password, 10); // 10 is the salt rounds
+  const { email, password } = parsed.data
+  const user = await c.var.db.user.findUnique({ where: { email } })
 
-    const user = await prisma.user.create({
-      data: {
-        email,
-        name,              // Use 'name' properly here
-          password: hashedPassword,
-      },
-    });
-
-    // Create JWT token
-    const token = await sign({ id: user.id }, c.env.JWT_SECRET);
-
-    return c.json({
-      jwt: token,
-    });
-  });
-
-  // Signin route with Zod validation
-  userRouter.post("/signin", async (c) => {
-    const prisma = new PrismaClient({
-      //@ts-ignore
-      datasourceUrl: c.env?.DATABASE_URL,
-    }).$extends(withAccelerate());
-
-    const body = await c.req.json();
-
-    // Validate the request body using Zod
-    const parsed = signinSchema.safeParse(body);
-    if (!parsed.success) {
-      c.status(400);
-      return c.json({ error: "Invalid input", details: parsed.error.errors });
-    }
-
-    const { email, password } = parsed.data;
-
-    const user = await prisma.user.findUnique({
-      where: {
-        email,
-      },
-    });
-
-    if (!user) {
-      c.status(403);
-      return c.json({ error: "User not found" });
-    }
-
-    // Compare the entered password with the hashed password
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-
-    if (!isPasswordValid) {
-      c.status(403);
-      return c.json({ error: "Invalid credentials" });
-    }
-
-    // Generate JWT token
-    const jwt = await sign({ id: user.id }, c.env.JWT_SECRET);
-    return c.json({ jwt });
-  });
+  // One message for both cases, so this can't be used to find registered emails.
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    return c.json({ error: 'Wrong email or password' }, 401)
+  }
+  return c.json({ jwt: await createToken(user.id, c.env.JWT_SECRET) })
+})

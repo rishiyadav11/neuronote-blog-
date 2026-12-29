@@ -1,1 +1,29 @@
 @import "tailwindcss";
+
+@theme {
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --color-ink: #1d2433;
+  --color-muted: #5b6475;
+  --color-line: #d9dde5;
+  --color-paper: #fbfbf9;
+  --color-accent: #1f4fa3;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .button {
+    @apply inline-block cursor-pointer rounded-md bg-ink px-5 py-2.5 font-medium text-white hover:bg-black disabled:opacity-60;
+  }
+  .field {
+    @apply w-full rounded-md border border-line bg-white px-3 py-2.5;
+  }
+}
